@@ -296,6 +296,7 @@ function Panel({
   forceNewWorktree = false,
   onMachines = false,
   withScripts = false,
+  onRequestSquash,
 }: {
   fixture: ReturnType<typeof setup>;
   draftId?: DraftId;
@@ -307,6 +308,7 @@ function Panel({
   forceNewWorktree?: boolean;
   onMachines?: boolean;
   withScripts?: boolean;
+  onRequestSquash?: () => void;
 }) {
   const noop = () => {};
   const scriptResult = async () => ({ ok: true }) as never;
@@ -360,6 +362,7 @@ function Panel({
           startFromOrigin={false}
           onStartFromOriginChange={noop}
           onComposerFocusRequest={noop}
+          onRequestSquash={onRequestSquash}
           onRunProjectScript={noop}
           onAddProjectScript={scriptResult}
           onUpdateProjectScript={scriptResult}
@@ -423,6 +426,24 @@ it("updates the draft base branch instead of checking out a previous worktree wh
     worktreePath: null,
     envMode: "worktree",
   });
+});
+
+it("requests PR & Squash from the agent even without configured scripts", async () => {
+  using fixture = setup({
+    workspaceRoot: "/work/repo",
+    folder: "/work/repo",
+    repo: {
+      currentBranch: "feature",
+      refs: [{ name: "feature", current: true, isDefault: false, worktreePath: "/work/repo" }],
+    },
+  });
+  const request = vi.fn();
+  await using _screen = await render(
+    <Panel fixture={fixture} isGitRepo withScripts onRequestSquash={request} />,
+  );
+
+  await page.getByRole("button", { name: "PR & Squash" }).click();
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it("names the Changes row's line counts in words for screen readers", async () => {

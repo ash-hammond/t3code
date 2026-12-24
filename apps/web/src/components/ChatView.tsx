@@ -3735,6 +3735,38 @@ export default function ChatView(props: ChatViewProps) {
     });
   };
   const onWorktreeSetupWorkLocallyStable = useStableCallback(onWorktreeSetupWorkLocally);
+  const sendDisabledReason = !canOperateThread
+    ? gt`This connection cannot change threads.`
+    : ((missingWorkspace && !queuedRunEdit.isEditing ? gt`Workspace folder missing` : null) ??
+      threadHandoffSendBlockReason(activeThreadShell, messages) ??
+      (isEnvironmentChanging
+        ? gt`Preparing machine`
+        : isRevertingCheckpoint
+          ? gt`Rewinding conversation`
+          : feedbackUploading
+            ? gt`Sending feedback`
+            : threadDetailLoading
+              ? gt`Messages loading`
+              : worktreeSetupBlocksSend
+                ? gt`Preparing worktree`
+                : projectCloneSendBlockReason));
+  const [sendingSquash, setSendingSquash] = useState(false);
+  const requestSquash = useStableCallback(async () => {
+    setSendingSquash(true);
+    try {
+      await sendAppMessage(
+        "Commit and push only the intended changes from this thread on a feature branch. Create or reuse its PR. Resolve merge conflicts preserving intended changes from both branches, validate the result, watch required checks and reviews, and fix related failures. Squash-merge when ready and report the PR link and merge commit. Ask if the scope or conflict resolution is unclear. Do not bypass protections or deploy.",
+      );
+    } catch (error) {
+      toastManager.add({
+        type: "error",
+        title: gt`Could not request PR & Squash`,
+        description: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setSendingSquash(false);
+    }
+  });
   const onComposerSendStable = useStableCallback(onSend);
   const sendPreviewAnnotation = (
     annotation: PreviewAnnotationPayload,
@@ -4556,25 +4588,7 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 canResume={canResume && missingWorkspace === null}
                                 isRevertingCheckpoint={isRevertingCheckpoint}
-                                sendDisabledReason={
-                                  !canOperateThread
-                                    ? gt`This connection cannot change threads.`
-                                    : ((missingWorkspace && !queuedRunEdit.isEditing
-                                        ? gt`Workspace folder missing`
-                                        : null) ??
-                                      threadHandoffSendBlockReason(activeThreadShell, messages) ??
-                                      (isEnvironmentChanging
-                                        ? gt`Preparing machine`
-                                        : isRevertingCheckpoint
-                                          ? gt`Rewinding conversation`
-                                          : feedbackUploading
-                                            ? gt`Sending feedback`
-                                            : threadDetailLoading
-                                              ? gt`Messages loading`
-                                              : worktreeSetupBlocksSend
-                                                ? gt`Preparing worktree`
-                                                : projectCloneSendBlockReason))
-                                }
+                                sendDisabledReason={sendDisabledReason}
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
                                 scrollToEndShown={showScrollToBottom && !isThreadFindActive}
                                 bannerItems={
@@ -4861,6 +4875,19 @@ export default function ChatView(props: ChatViewProps) {
                     : {})}
                   onComposerFocusRequest={scheduleComposerFocusStable}
                   {...(isGitRepo ? { onOpenChanges: openChangesFromThreadPanelStable } : {})}
+                  onRequestSquash={
+                    isServerThread && canOperateThread && canWriteSourceControl
+                      ? requestSquash
+                      : undefined
+                  }
+                  squashDisabled={
+                    sendingSquash ||
+                    isWorking ||
+                    !!sendDisabledReason ||
+                    missingWorkspace !== null ||
+                    pendingApprovals.length > 0 ||
+                    pendingUserInputs.length > 0
+                  }
                   onRunProjectScript={runProjectScriptStable}
                   onAddProjectScript={saveProjectScriptStable}
                   onUpdateProjectScript={updateProjectScriptStable}
