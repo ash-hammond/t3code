@@ -3763,9 +3763,8 @@ export default function ChatView(props: ChatViewProps) {
         title: gt`Could not request PR & Squash`,
         description: error instanceof Error ? error.message : String(error),
       });
-    } finally {
-      setSendingSquash(false);
     }
+    setSendingSquash(false);
   });
   const onComposerSendStable = useStableCallback(onSend);
   const sendPreviewAnnotation = (
